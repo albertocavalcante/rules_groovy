@@ -49,14 +49,23 @@ runs:
         USE_BAZEL_VERSION: ${{ inputs.bazel-version }}
         BAZEL_CACHE_URL:   ${{ inputs.remote-cache-url }}
         BAZEL_CACHE_TOKEN: ${{ inputs.remote-cache-token }}
+        INPUTS_WORKING_DIRECTORY: ${{ inputs.working-directory }}
+        INPUTS_CONFIGS: ${{ inputs.configs }}
+        INPUTS_EXTRA_FLAGS: ${{ inputs.extra-flags }}
+        GITHUB_EVENT_PULL_REQUEST_HEAD_REPO_FULL_NAME: ${{ github.event.pull_request.head.repo.full_name }}
+        INPUTS_COMMAND: ${{ inputs.command }}
+        INPUTS_TARGETS: ${{ inputs.targets }}
       run: |
         set -euo pipefail
-        cd "${{ inputs.working-directory }}"
+        cd "${INPUTS_WORKING_DIRECTORY}"
 
         # shellcheck disable=SC2206
-        configs=(${{ inputs.configs }})
+        configs=(${INPUTS_CONFIGS})
+        # Callers pass a literal '$HOME' (e.g. --disk_cache=$HOME/.cache/bazel-disk); the
+        # inputs arrive through env and are not re-parsed by the shell, so expand it here.
+        configs=("${configs[@]//\$HOME/$HOME}")
         # shellcheck disable=SC2206
-        extra=(${{ inputs.extra-flags }})
+        extra=(${INPUTS_EXTRA_FLAGS})
         cache=()
         mode="disk-only"
 
@@ -68,7 +77,7 @@ runs:
 
           is_fork=false
           if [[ "${{ github.event_name }}" == "pull_request" ]] && \
-             [[ "${{ github.event.pull_request.head.repo.full_name }}" != "${{ github.repository }}" ]]; then
+             [[ "${GITHUB_EVENT_PULL_REQUEST_HEAD_REPO_FULL_NAME}" != "${{ github.repository }}" ]]; then
             is_fork=true
           fi
 
@@ -83,5 +92,5 @@ runs:
         fi
 
         echo "::group::Bazel cache: ${mode}"
-        bazel ${{ inputs.command }} "${configs[@]}" "${cache[@]}" "${extra[@]}" ${{ inputs.targets }}
+        bazel ${INPUTS_COMMAND} "${configs[@]}" "${cache[@]}" "${extra[@]}" ${INPUTS_TARGETS}
         echo "::endgroup::"
